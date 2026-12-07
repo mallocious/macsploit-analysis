@@ -1,0 +1,10 @@
+NOTICE
+
+injector/1_insert_dylib_readable.c describes the open-source insert_dylib
+(https://github.com/Tyilo/insert_dylib), which is itself released under the MIT
+License by its own authors; see that project's LICENSE file for its notice.
+
+MacSploit, Roblox and their names belong to their respective owners. This
+repository contains no MacSploit or Roblox binaries and no decompiled MacSploit
+source: the files in injector/ are independent rewrites that describe its
+behaviour, quoting only the strings needed to identify it.
