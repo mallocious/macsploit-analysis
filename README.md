@@ -42,7 +42,8 @@ bash detection/check_roblox.sh
 
 It checks that Roblox is still signed by Roblox (team `2CFABCH843`) with the hardened runtime on,
 and that it loads no library Roblox didn't sign. It also looks for MacSploit's app, data, saved
-cookies and spoof files. It only reads files and changes nothing.
+cookies and spoof files, and checks that System Integrity Protection is on and library validation
+hasn't been switched off for the whole Mac. It only reads files and changes nothing.
 
 If you used MacSploit: on roblox.com, log out of all other sessions (Settings, Security) and
 change your password. Then delete `/Applications/MacSploit.app` and `~/Documents/Macsploit`, and

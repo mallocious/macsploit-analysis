@@ -15,6 +15,8 @@
 #   - every library inside the app is signed by the same team
 # MacSploit breaks all three: it adds LC_LOAD_DYLIB @rpath/macsploit.dylib to RobloxPlayer
 # and re-signs it ad hoc. Any other injector that patches the app breaks them too.
+# It also checks two Mac-wide settings that let injectors in without touching the app:
+# SIP (csrutil status) and the DisableLibraryValidation preference that amfid reads.
 
 ROBLOX_TEAM="2CFABCH843"
 APP="${1:-/Applications/Roblox.app}"
@@ -134,9 +136,45 @@ else
 fi
 
 # ------------------------------------------------------------------------------------------
+# amfid only honours DisableLibraryValidation in this plist when SIP's debugging protection
+# (CSR_ALLOW_TASK_FOR_PID) is off or the Mac is Apple-internal. With both, every app on the Mac
+# loads unsigned libraries. With SIP off, an injector can also attach to Roblox while it runs
+# and never touch the app on disk, so section 1 would not see it.
+echo
+echo "${B}5. Mac-wide protections${N}"
+LV_PLIST=/Library/Preferences/com.apple.security.libraryvalidation.plist
+sip="$(csrutil status 2>/dev/null)"
+sip_open=0
+if grep -q 'status: enabled' <<<"$sip"; then
+    ok "System Integrity Protection is on"
+elif grep -q 'status: disabled' <<<"$sip"; then
+    sip_open=1
+    bad "System Integrity Protection is OFF: programs can attach to Roblox and inject code while it runs"
+elif grep -Eq 'Debugging Restrictions: disabled|Apple Internal: enabled' <<<"$sip"; then
+    sip_open=1
+    bad "System Integrity Protection is only partly on (debugging restrictions off): programs can attach to Roblox while it runs"
+elif [ -n "$sip" ]; then
+    ok "System Integrity Protection is on (custom configuration, debugging restrictions kept)"
+else
+    note "could not read System Integrity Protection status (csrutil)"
+fi
+lv_off=0
+if [ -f "$LV_PLIST" ]; then
+    v="$(defaults read "$LV_PLIST" DisableLibraryValidation 2>/dev/null)"
+    case "$v" in 1|true|YES|yes) lv_off=1 ;; esac
+fi
+if [ "$lv_off" = 1 ] && [ "$sip_open" = 1 ]; then
+    bad "library validation is switched off for EVERY app ($LV_PLIST): any app will load unsigned libraries"
+elif [ "$lv_off" = 1 ]; then
+    note "$LV_PLIST disables library validation. It is ignored while SIP is on, but takes effect if SIP is turned off"
+else
+    ok "library validation is not switched off Mac-wide"
+fi
+
+# ------------------------------------------------------------------------------------------
 if command -v yara >/dev/null && [ -f "$HERE/macsploit.yar" ]; then
     echo
-    echo "${B}5. YARA scan (macsploit.yar)${N}"
+    echo "${B}6. YARA scan (macsploit.yar)${N}"
     targets=()
     [ -d "$APP" ] && targets+=("$APP")
     [ -d /Applications/MacSploit.app ] && targets+=(/Applications/MacSploit.app)
@@ -172,6 +210,13 @@ if [ "$found_app" = 1 ] || [ "$data" = 1 ] || [ -n "$spoof" ]; then
     echo "  $step. Delete the MacSploit app, data and spoof files listed above."; step=$((step + 1))
 fi
 if [ -n "$acc" ] || [ -n "$exported" ]; then
-    echo "  $step. On roblox.com: log out all other sessions, then change your password."
+    echo "  $step. On roblox.com: log out all other sessions, then change your password."; step=$((step + 1))
+fi
+if [ "$lv_off" = 1 ] && [ "$sip_open" = 1 ]; then
+    echo "  $step. Remove the Mac-wide library-validation switch: sudo rm $LV_PLIST"; step=$((step + 1))
+fi
+if [ "$sip_open" = 1 ]; then
+    echo "  $step. Turn SIP back on, unless you turned it off on purpose: start up in Recovery,"
+    echo "     open Terminal, run 'csrutil enable', restart."
 fi
 exit 1
